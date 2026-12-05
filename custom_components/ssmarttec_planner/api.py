@@ -61,8 +61,9 @@ class PlannerApi:
     async def me(self) -> dict:
         return await self._call("GET", "/me")
 
-    async def next_jobs(self, meta: dict, wait: int) -> list[dict]:
-        data = await self._call("POST", "/jobs/next", {**meta, "wait": wait}, timeout=wait + 20)
+    async def next_jobs(self, meta: dict, wait: int, results: list[dict] | None = None) -> list[dict]:
+        """Hands in the answers to the last jobs and waits up to `wait` seconds for new ones (one request)."""
+        data = await self._call("POST", "/jobs/next", {**meta, "wait": wait, "results": results or []}, timeout=wait + 20)
         return data.get("jobs") or []
 
     async def result(self, job_id: int, payload: dict) -> None:

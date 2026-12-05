@@ -45,19 +45,21 @@ class Relay:
 
     async def run(self) -> None:
         backoff = 5
+        results: list[dict] = []           # answers handed in with the next request for work
         while not self._stop:
             try:
                 if time.monotonic() - self._me_at > ME_EVERY_S:
                     self.me, self._me_at = await self.api.me(), time.monotonic()
                     async_dispatcher_send(self.hass, SIGNAL_STATE.format(self.entry.entry_id))
-                jobs = await self.api.next_jobs(self._meta(), LONG_POLL_S)
+                jobs = await self.api.next_jobs(self._meta(), LONG_POLL_S, results)
+                results = []
                 self._set("online")
                 backoff = 5
                 for job in jobs:
                     out = await self.local.run(job)
                     if not out["ok"]:
                         _LOGGER.debug("planner job %s failed: %s", job.get("id"), out["error"])
-                    await self.api.result(job["id"], out)
+                    results.append({"id": job["id"], **out})
                     self.jobs_done += 1
                     self.last_job = time.time()
                 if jobs:
