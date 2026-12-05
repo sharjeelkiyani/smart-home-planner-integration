@@ -1,0 +1,18 @@
+{
+  "domain": "ssmarttec_planner",
+  "name": "SSmartTec Smart Home Planner",
+  "codeowners": [
+    "@sharjeelkiyani"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "http"
+  ],
+  "documentation": "https://github.com/sharjeelkiyani/smart-home-planner-integration",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/sharjeelkiyani/smart-home-planner-integration/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}

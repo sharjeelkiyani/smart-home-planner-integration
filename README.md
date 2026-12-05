@@ -1,0 +1,50 @@
+# SSmartTec Smart Home Planner for Home Assistant
+
+Connects this Home Assistant to the **SSmartTec Smart Home Planner**, so the installer can send the home's design
+straight in – rooms and floors, dashboards (incl. the premium wall-panel, tablet and phone screens), automations,
+scenes, scripts, irrigation, energy and voice settings – and match the planned devices to the real ones.
+
+Home Assistant only ever connects **out** to the planner, so it works at the customer's home with no public
+address, access token, port forward or VPN.
+
+## Install
+
+**Home Assistant 2026.11 or newer (Marketplace)**: **Marketplace → Add from a GitHub link** →
+`sharjeelkiyani/smart-home-planner-integration` → **Add**, install **SSmartTec Smart Home Planner**, restart.
+
+**Older versions with HACS:** HACS → ⋮ → Custom repositories → this repository, type *Integration*.
+
+**By hand:** copy `custom_components/ssmarttec_planner` into `config/custom_components/` and restart.
+
+## Pair with an order
+
+1. **Settings → Devices & services → Add integration → SSmartTec Smart Home Planner** → **Submit**
+   (the planner address is filled in). Home Assistant shows a **6-digit code**.
+2. In the planner, open the order → **Home Assistant** tab → type the code → **Connect**.
+3. Home Assistant finishes by itself in a few seconds. The order's **Send to Home Assistant**, **Match devices**
+   and **Import** now work through this integration.
+
+More orders for the same home: in the order's Home Assistant tab pick it under *or one already connected*.
+
+## What it can do – and what it can't
+
+The planner's calls run as a system user, **SSmartTec Smart Home Planner** (administrators), and only these kinds
+of call are carried; anything else is refused:
+
+| Allowed | For |
+|---|---|
+| Areas, floors, labels, device / entity registry | rooms, putting devices in their room |
+| Dashboards, dashboard resources, themes | the dashboards and premium screens |
+| Automations, scenes, scripts (+ reload) | the design's automations, scenes and scripts |
+| Helpers (toggle, number, text, select), integration set-up flows | pretend devices on test homes, light groups, Downloader |
+| Energy, backups, voice exposure, Marketplace add-ons | the matching parts of *Send to Home Assistant* |
+
+It can't sign in as a person, change users, run shell commands or restart Home Assistant.
+
+**Disconnect:** remove the integration here (its system user goes too), or an admin presses *Remove this Home
+Assistant* in the planner – Home Assistant then asks to pair again.
+
+## The sensor
+
+**Planner connection** – *Online*, *Offline*, *Connecting* or *Needs pairing again*; attributes list the orders
+that use this Home Assistant and when the planner last changed something.

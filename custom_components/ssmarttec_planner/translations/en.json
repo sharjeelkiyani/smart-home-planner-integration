@@ -1,0 +1,47 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to the Smart Home Planner",
+        "description": "Press **Submit** and Home Assistant shows a 6-digit code. Type it into the order in the planner (Home Assistant tab → Connect).",
+        "data": {
+          "url": "Planner address"
+        },
+        "data_description": {
+          "url": "Leave as it is unless your installer gave you another address."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Pair with the planner again",
+        "description": "The planner at {url} no longer knows this Home Assistant (it was removed there). Press **Submit** for a new code and type it into the order."
+      }
+    },
+    "progress": {
+      "pair": "## {code}\n\nIn the planner ({url}) open the order → **Home Assistant** tab → type **{code}** → **Connect**.\n\nThis waits up to 10 minutes."
+    },
+    "error": {
+      "cannot_connect": "Can't reach the planner at that address - check this Home Assistant is online.",
+      "not_a_planner": "That address isn't the Smart Home Planner (or it needs updating to a version with the integration).",
+      "pair_busy": "Too many pairing requests from this home - wait an hour and try again."
+    },
+    "abort": {
+      "already_configured": "This Home Assistant is already connected to that planner.",
+      "single_instance_allowed": "This Home Assistant is already connected to a planner.",
+      "reauth_successful": "Paired again.",
+      "pair_expired": "Nobody typed the code into the planner in time. Start again from Settings → Devices & services."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Planner connection",
+        "state": {
+          "connecting": "Connecting",
+          "online": "Online",
+          "offline": "Offline",
+          "needs_pairing": "Needs pairing again"
+        }
+      }
+    }
+  }
+}
