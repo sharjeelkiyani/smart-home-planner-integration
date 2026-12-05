@@ -55,6 +55,10 @@ class PlannerApi:
     async def pair_start(self, info: dict) -> dict:
         return await self._call("POST", "/pair/start", info)
 
+    async def pair_bundle(self, info: dict) -> dict:
+        """Connect with an order's server-bundle token (one time): {key, link_id, order, order_name}."""
+        return await self._call("POST", "/pair/bundle", info)
+
     async def pair_poll(self, poll: str) -> dict:
         return await self._call("POST", "/pair/poll", {"poll": poll})
 

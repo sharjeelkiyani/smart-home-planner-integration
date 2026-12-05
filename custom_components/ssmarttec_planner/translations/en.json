@@ -28,7 +28,9 @@
       "already_configured": "This Home Assistant is already connected to that planner.",
       "single_instance_allowed": "This Home Assistant is already connected to a planner.",
       "reauth_successful": "Paired again.",
-      "pair_expired": "Nobody typed the code into the planner in time. Start again from Settings → Devices & services."
+      "pair_expired": "Nobody typed the code into the planner in time. Start again from Settings → Devices & services.",
+      "bundle_used": "This server bundle's connection token was already used or is too old. Download the order's server bundle again, or add the integration and pair with a code.",
+      "bundle_offline": "Can't reach the planner right now - check the internet connection, then add the integration again (the bundle's token is kept)."
     }
   },
   "entity": {

@@ -2,10 +2,15 @@
 
 Home Assistant asks the planner for a 6-digit code and shows it; the installer types that code into the order
 (Home Assistant tab → Connect). Home Assistant then collects its connection key by itself - nothing to copy.
+
+A box set up from an order's server bundle skips the code: the bundle's onboard.py leaves the order's one-time token
+in BUNDLE_FILE and adds this integration; the user step finds the file, connects to that order and deletes it.
 """
 from __future__ import annotations
 
 import asyncio
+import json
+import os
 import time
 from collections.abc import Mapping
 from typing import Any
@@ -21,8 +26,8 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 
-from .api import NotAPlanner, PlannerApi, PlannerBusy, PlannerError
-from .const import CONF_KEY, CONF_LINK_ID, DEFAULT_URL, DOMAIN, VERSION
+from .api import NotAPlanner, PlannerApi, PlannerAuthError, PlannerBusy, PlannerError
+from .const import BUNDLE_FILE, CONF_KEY, CONF_LINK_ID, DEFAULT_URL, DOMAIN, VERSION
 
 URL = TextSelector(TextSelectorConfig(type=TextSelectorType.URL))
 POLL_S = 2
@@ -34,6 +39,22 @@ def _clean_url(url: str) -> str:
     if url and "://" not in url:
         url = "https://" + url
     return url
+
+
+def _read_bundle(path: str) -> dict | None:
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) and str(data.get("token", "")).startswith("shb_") and data.get("url") else None
+
+
+def _remove(path: str) -> None:
+    try:
+        os.remove(path)
+    except OSError:
+        pass
 
 
 class PairExpired(Exception):
@@ -51,16 +72,18 @@ class PlannerConfigFlow(ConfigFlow, domain=DOMAIN):
     def _api(self) -> PlannerApi:
         return PlannerApi(async_get_clientsession(self.hass), self._url)
 
-    async def _start_pairing(self) -> dict[str, str]:
+    async def _info(self) -> dict:
         try:
             base = get_url(self.hass, allow_external=False, allow_cloud=False)
         except NoURLAvailableError:
             base = ""
+        return {"name": self.hass.config.location_name or "Home Assistant", "uuid": await instance_id.async_get(self.hass),
+                "ha_version": HA_VERSION, "version": VERSION, "base_url": base}
+
+    async def _start_pairing(self) -> dict[str, str]:
         try:
             await self._api().hello()
-            self._pair = await self._api().pair_start({
-                "name": self.hass.config.location_name or "Home Assistant", "uuid": await instance_id.async_get(self.hass),
-                "ha_version": HA_VERSION, "version": VERSION, "base_url": base})
+            self._pair = await self._api().pair_start(await self._info())
         except PlannerBusy:
             return {"base": "pair_busy"}
         except NotAPlanner:
@@ -72,6 +95,11 @@ class PlannerConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
+        if user_input is None:
+            path = self.hass.config.path(BUNDLE_FILE)
+            bundle = await self.hass.async_add_executor_job(_read_bundle, path)
+            if bundle:
+                return await self._from_bundle(bundle, path)
         if user_input is not None:
             self._url = _clean_url(user_input[CONF_URL])
             await self.async_set_unique_id(urlsplit(self._url).netloc.lower())
@@ -81,6 +109,25 @@ class PlannerConfigFlow(ConfigFlow, domain=DOMAIN):
                 return await self.async_step_pair()
         return self.async_show_form(step_id="user", errors=errors, data_schema=vol.Schema(
             {vol.Required(CONF_URL, default=(user_input or {}).get(CONF_URL, DEFAULT_URL)): URL}))
+
+    async def _from_bundle(self, bundle: dict, path: str) -> ConfigFlowResult:
+        """Set up from a server bundle: connect to its order with the one-time token, no code to type."""
+        self._url = _clean_url(bundle["url"])
+        await self.async_set_unique_id(urlsplit(self._url).netloc.lower())
+        if self._async_current_entries():
+            await self.hass.async_add_executor_job(_remove, path)
+            return self.async_abort(reason="already_configured")
+        server = bundle.get("server") if isinstance(bundle.get("server"), dict) else {}
+        try:
+            answer = await self._api().pair_bundle({**await self._info(), "token": bundle["token"], "server": server})
+        except PlannerAuthError:              # used, replaced by a newer download, or too old: no use keeping it
+            await self.hass.async_add_executor_job(_remove, path)
+            return self.async_abort(reason="bundle_used")
+        except PlannerError:                  # offline: keep the file, setup.sh / adding the integration retries
+            return self.async_abort(reason="bundle_offline")
+        await self.hass.async_add_executor_job(_remove, path)
+        data = {CONF_URL: self._url, CONF_KEY: answer["key"], CONF_LINK_ID: answer.get("link_id")}
+        return self.async_create_entry(title=f"Smart Home Planner ({urlsplit(self._url).netloc})", data=data)
 
     async def _wait_for_code(self) -> dict:
         api, poll = self._api(), self._pair["poll"]
