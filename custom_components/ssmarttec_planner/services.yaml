@@ -1,0 +1,15 @@
+notify_household:
+  fields:
+    message:
+      required: true
+      example: "Leak in the kitchen – the water has been turned off"
+      selector:
+        text:
+          multiline: true
+    title:
+      example: "Water turned off"
+      selector:
+        text:
+    data:
+      selector:
+        object:

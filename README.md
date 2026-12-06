@@ -61,3 +61,13 @@ still come from your Home Assistant to your phone; this only tells your installe
 
 **Planner connection** – *Online*, *Offline*, *Connecting* or *Needs pairing again*; attributes list the orders
 that use this Home Assistant and when the planner last changed something.
+
+## The household's phones (0.4.0)
+
+- **One action for every household phone:** `ssmarttec_planner.notify_household` (message, title, data) sends to every
+  Home Assistant Companion app logged in as a person of this home. The planner's automations use it, so nobody types
+  phone names – a new or replaced phone gets alerts as soon as it logs in. With no phone yet it becomes a Home
+  Assistant notification.
+- **Phone logins from the planner:** the order's *Phone logins & cards* page makes each household person a normal
+  (non-administrator) login plus their person entry, and prints a card with the app QR codes, address, login and a
+  one-time password. The planner can reset the password only of logins it made, and never stores passwords.

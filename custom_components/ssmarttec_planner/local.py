@@ -103,6 +103,17 @@ class LocalHA:
                 return {"ok": True, "result": await self.rest(str(job.get("method") or "GET").upper(), job.get("path"), job.get("body"))}
             if job.get("t") == "ws":
                 return {"ok": True, "result": await self.ws(job.get("type"), job.get("payload") or {})}
+            if job.get("t") == "person":
+                from . import people
+                return {"ok": True, "result": await people.make_person(
+                    self.hass, self.entry, self._ws_call, job.get("name"), job.get("username"), job.get("password"))}
+            if job.get("t") == "person_password":
+                from . import people
+                return {"ok": True, "result": await people.reset_password(
+                    self.hass, self.entry, job.get("username"), job.get("password"))}
+            if job.get("t") == "household":
+                from . import people
+                return {"ok": True, "result": {"phones": people.phones(self.hass), "address": people.address(self.hass)}}
             return {"ok": False, "error": "unknown job"}
         except NotAllowed as err:
             return {"ok": False, "error": f"not allowed by the Home Assistant integration: {err}"}
@@ -126,6 +137,10 @@ class LocalHA:
     async def ws(self, msg_type: str, payload: dict) -> Any:
         if not allowed_ws(msg_type):
             raise NotAllowed(str(msg_type))
+        return await self._ws_call(msg_type, payload)
+
+    async def _ws_call(self, msg_type: str, payload: dict) -> Any:
+        """A WebSocket call without the planner allow-list (only for the integration's own steps)."""
         async with self._lock:
             for attempt in (1, 2):
                 try:

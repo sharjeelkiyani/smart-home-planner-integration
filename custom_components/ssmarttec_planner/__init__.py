@@ -13,6 +13,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import PlannerApi, PlannerAuthError, PlannerError
 from .const import CONF_KEY
+from . import people
 from .local import LocalHA
 from .relay import Relay
 from .watch import Watch
@@ -39,6 +40,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PlannerConfigEntry) -> b
     relay.watch = Watch(hass, api)              # health reports + safety events for the installer's command center
     relay.watch.start()
     entry.async_create_background_task(hass, relay.watch.run(), "ssmarttec_planner command center")
+    people.register(hass)                       # ssmarttec_planner.notify_household: every household phone
     return True
 
 
@@ -48,6 +50,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: PlannerConfigEntry) -> 
     if getattr(relay, "watch", None):
         relay.watch.stop()
     await relay.local.close()
+    people.unregister(hass)
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 

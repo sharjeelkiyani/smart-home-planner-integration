@@ -45,5 +45,25 @@
         }
       }
     }
+  },
+  "services": {
+    "notify_household": {
+      "name": "Tell the household",
+      "description": "Sends a message to the phone of everyone who lives here (each Home Assistant Companion app logged in as a person of this home). With no phone yet it becomes a Home Assistant notification.",
+      "fields": {
+        "message": {
+          "name": "Message",
+          "description": "What to say."
+        },
+        "title": {
+          "name": "Title",
+          "description": "Heading of the notification."
+        },
+        "data": {
+          "name": "Data",
+          "description": "Extra phone options (e.g. push sound, critical alert)."
+        }
+      }
+    }
   }
 }

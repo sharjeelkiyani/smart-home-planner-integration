@@ -57,6 +57,8 @@ def snapshot(hass: HomeAssistant, disk: tuple[float, float] | None) -> dict:
     out = {"ha_version": HA_VERSION, "version": VERSION, "updates": updates[:30], "batteries_low": low[:30],
            "unavailable": len(unavailable), "unavailable_names": unavailable[:30], "cameras_down": cams[:30],
            "zigbee_down": zigbee, "backup_last": backup, "alarm": alarm[:10], "entities": len(states)}
+    from .people import phones
+    out["phones"] = len(phones(hass))
     if disk:
         out["disk_free_gb"], out["disk_free_pct"] = disk
     return out
