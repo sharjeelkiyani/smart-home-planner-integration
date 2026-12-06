@@ -13,6 +13,7 @@ from collections import deque
 
 from homeassistant.const import EVENT_STATE_CHANGED, STATE_UNAVAILABLE, __version__ as HA_VERSION
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 
 from .api import PlannerApi, PlannerAuthError, PlannerError
 from .const import VERSION
@@ -27,13 +28,21 @@ NOT_DEVICES = ("update", "button", "event", "scene", "script", "automation", "in
                "counter", "schedule", "image", "notify", "select", "number", "text", "time", "date", "datetime")
 
 
+# Integrations whose entities are not devices of the home: Browser Mod makes a set for every browser that ever opened
+# Home Assistant, and old browsers stay "unavailable" for good.
+NOT_HOME_PLATFORMS = ("browser_mod",)
+BACKUP_LAST = "sensor.backup_last_successful_automatic_backup"
+
+
 def _name(st) -> str:
     return str(st.attributes.get("friendly_name") or st.entity_id)
 
 
 def snapshot(hass: HomeAssistant, disk: tuple[float, float] | None) -> dict:
     """The health report (counts and names only)."""
-    states = hass.states.async_all()
+    reg = er.async_get(hass)
+    skip = {e.entity_id for e in reg.entities.values() if e.platform in NOT_HOME_PLATFORMS}
+    states = [st for st in hass.states.async_all() if st.entity_id not in skip]
     updates, low, unavailable, cams, zigbee, alarm = [], [], [], [], [], []
     backup = ""
     for st in states:
@@ -46,7 +55,7 @@ def snapshot(hass: HomeAssistant, disk: tuple[float, float] | None) -> dict:
                     low.append({"name": _name(st), "level": round(float(st.state))})
             except ValueError:
                 pass
-        elif dom == "sensor" and st.entity_id.startswith("sensor.backup_last_successful_automatic_backup"):
+        elif st.entity_id == BACKUP_LAST:                       # not ..._size, which comes after it
             backup = st.state if st.state not in ("unknown", STATE_UNAVAILABLE) else ""
         elif dom == "binary_sensor" and "bridge" in st.entity_id and "connection_state" in st.entity_id and st.state == "off":
             zigbee.append(_name(st))
