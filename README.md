@@ -44,6 +44,19 @@ It can't sign in as a person, change users, run shell commands or restart Home A
 **Disconnect:** remove the integration here (its system user goes too), or an admin presses *Remove this Home
 Assistant* in the planner – Home Assistant then asks to pair again.
 
+## What your installer sees (command center)
+
+So your installer can look after the system, the integration sends the planner:
+
+- **Every 5 minutes, a health report:** Home Assistant version, updates waiting, flat batteries (name and %),
+  how many devices stopped answering (and their names), cameras that are down, the last automatic backup, free disk
+  space, the Zigbee bridge state, and the alarm panel's state (armed / disarmed).
+- **Straight away, safety events:** smoke, carbon monoxide, gas, a water leak, the alarm being triggered, and storm
+  mode switched on, and when each one clears.
+
+It never sends camera pictures, who is home, locations, or what lights and other devices are doing. Your own alerts
+still come from your Home Assistant to your phone; this only tells your installer's on-call team.
+
 ## The sensor
 
 **Planner connection** – *Online*, *Offline*, *Connecting* or *Needs pairing again*; attributes list the orders

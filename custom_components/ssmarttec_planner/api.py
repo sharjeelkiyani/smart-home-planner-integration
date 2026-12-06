@@ -70,6 +70,14 @@ class PlannerApi:
         data = await self._call("POST", "/jobs/next", {**meta, "wait": wait, "results": results or []}, timeout=wait + 20)
         return data.get("jobs") or []
 
+    async def health(self, report: dict) -> None:
+        """This home's health report for the installer's command center."""
+        await self._call("POST", "/health", report)
+
+    async def events(self, events: list[dict]) -> None:
+        """Safety events (smoke, CO, gas, leak, alarm) for the command center."""
+        await self._call("POST", "/events", {"events": events})
+
     async def result(self, job_id: int, payload: dict) -> None:
         await self._call("POST", f"/jobs/{int(job_id)}", payload, timeout=60)
 
