@@ -39,6 +39,8 @@ REST_ALLOWED = [
     (("POST",), re.compile(r"/api/services/frontend/(reload_themes|set_theme)")),
 ]
 TOKEN_TTL_S = 20 * 60
+Z2M_IEEE = re.compile(r"0x[0-9a-f]{16}")        # z2m_rename: only a Zigbee address -> a plain lower-case name
+Z2M_NAME = re.compile(r"[a-z0-9_]{1,64}")
 
 
 class NotAllowed(Exception):
@@ -111,6 +113,10 @@ class LocalHA:
                 from . import people
                 return {"ok": True, "result": await people.reset_password(
                     self.hass, self.entry, job.get("username"), job.get("password"))}
+            if job.get("t") == "z2m_rename":
+                return {"ok": True, "result": await self.z2m_rename(job.get("ieee"), job.get("to"))}
+            if job.get("t") == "z2m_permit_join":
+                return {"ok": True, "result": await self.z2m_permit_join(job.get("seconds"))}
             if job.get("t") == "household":
                 from . import people
                 return {"ok": True, "result": {"phones": people.phones(self.hass), "address": people.address(self.hass)}}
@@ -133,6 +139,29 @@ class LocalHA:
                 except ValueError:
                     data = text
                 return {"status": resp.status, "body": data}
+
+    async def z2m_rename(self, ieee: Any, name: Any) -> dict:
+        """Give a newly paired Zigbee2MQTT device (still called by its address) the planner's name. Only this one MQTT
+        message is carried – not MQTT publishing in general. Home Assistant's entity ids are left as they are."""
+        if not (isinstance(ieee, str) and Z2M_IEEE.fullmatch(ieee) and isinstance(name, str) and Z2M_NAME.fullmatch(name)):
+            raise NotAllowed("z2m_rename needs a Zigbee address (0x…) and a plain lower-case name")
+        if not self.hass.services.has_service("mqtt", "publish"):
+            raise RuntimeError("MQTT isn't set up in this Home Assistant")
+        await self.hass.services.async_call("mqtt", "publish", {
+            "topic": "zigbee2mqtt/bridge/request/device/rename",
+            "payload": json.dumps({"from": ieee, "to": name, "homeassistant_rename": False})}, blocking=True)
+        return {"sent": True}
+
+    async def z2m_permit_join(self, seconds: Any) -> dict:
+        """Open Zigbee2MQTT for new devices for up to 254 seconds (0 closes it) – "Start pairing" in the planner."""
+        if not isinstance(seconds, int) or isinstance(seconds, bool) or not 0 <= seconds <= 254:
+            raise NotAllowed("z2m_permit_join needs 0-254 seconds")
+        if not self.hass.services.has_service("mqtt", "publish"):
+            raise RuntimeError("MQTT isn't set up in this Home Assistant")
+        await self.hass.services.async_call("mqtt", "publish", {
+            "topic": "zigbee2mqtt/bridge/request/permit_join",
+            "payload": json.dumps({"value": seconds > 0, "time": seconds})}, blocking=True)
+        return {"open_s": seconds}
 
     async def ws(self, msg_type: str, payload: dict) -> Any:
         if not allowed_ws(msg_type):
