@@ -17,7 +17,7 @@ import aiohttp
 
 from homeassistant.auth.const import GROUP_ID_ADMIN
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import CONF_USER_ID, SYSTEM_USER_NAME
@@ -41,6 +41,7 @@ REST_ALLOWED = [
 TOKEN_TTL_S = 20 * 60
 Z2M_IEEE = re.compile(r"0x[0-9a-f]{16}")        # z2m_rename: only a Zigbee address -> a plain lower-case name
 Z2M_NAME = re.compile(r"[a-z0-9_]{1,64}")
+Z2M_BASE = re.compile(r"zigbee2mqtt[a-z0-9_]{0,40}")   # base topics the planner may reach
 
 
 class NotAllowed(Exception):
@@ -116,7 +117,7 @@ class LocalHA:
             if job.get("t") == "z2m_rename":
                 return {"ok": True, "result": await self.z2m_rename(job.get("ieee"), job.get("to"))}
             if job.get("t") == "z2m_permit_join":
-                return {"ok": True, "result": await self.z2m_permit_join(job.get("seconds"))}
+                return {"ok": True, "result": await self.z2m_permit_join(job.get("seconds"), job.get("base"))}
             if job.get("t") == "household":
                 from . import people
                 return {"ok": True, "result": {"phones": people.phones(self.hass), "address": people.address(self.hass)}}
@@ -140,28 +141,63 @@ class LocalHA:
                     data = text
                 return {"status": resp.status, "body": data}
 
+    async def _z2m_bridges(self) -> dict[str, set[str]]:
+        """Every Zigbee2MQTT bridge in this home and the addresses it knows: {base topic: {0x…}}. Read from the retained
+        <base>/bridge/devices messages, so a home with more than one coordinator (zigbee2mqttgarage, …) works too."""
+        from homeassistant.components import mqtt
+        found: dict[str, set[str]] = {}
+
+        @callback
+        def got(msg) -> None:
+            base = msg.topic.split("/", 1)[0]
+            if not Z2M_BASE.fullmatch(base):
+                return
+            try:
+                devs = json.loads(msg.payload)
+            except (TypeError, ValueError):
+                return
+            found[base] = {d.get("ieee_address") for d in devs if isinstance(d, dict)} - {None}
+
+        unsub = await mqtt.async_subscribe(self.hass, "+/bridge/devices", got)
+        try:
+            await asyncio.sleep(2)
+        finally:
+            unsub()
+        return found
+
     async def z2m_rename(self, ieee: Any, name: Any) -> dict:
-        """Give a newly paired Zigbee2MQTT device (still called by its address) the planner's name. Only this one MQTT
-        message is carried – not MQTT publishing in general. Home Assistant's entity ids are left as they are."""
+        """Give a Zigbee2MQTT device (still called by its address) the planner's name. Only this one MQTT message is
+        carried – not MQTT publishing in general – and only to the bridge that has the device. Home Assistant's entity
+        ids are left as they are."""
         if not (isinstance(ieee, str) and Z2M_IEEE.fullmatch(ieee) and isinstance(name, str) and Z2M_NAME.fullmatch(name)):
             raise NotAllowed("z2m_rename needs a Zigbee address (0x…) and a plain lower-case name")
         if not self.hass.services.has_service("mqtt", "publish"):
             raise RuntimeError("MQTT isn't set up in this Home Assistant")
-        await self.hass.services.async_call("mqtt", "publish", {
-            "topic": "zigbee2mqtt/bridge/request/device/rename",
-            "payload": json.dumps({"from": ieee, "to": name, "homeassistant_rename": False})}, blocking=True)
-        return {"sent": True}
+        bridges = await self._z2m_bridges()
+        bases = [b for b, ieees in sorted(bridges.items()) if ieee in ieees] or ([] if bridges else ["zigbee2mqtt"])
+        if not bases:
+            raise RuntimeError(f"no Zigbee2MQTT bridge here knows {ieee}")
+        for base in bases:
+            await self.hass.services.async_call("mqtt", "publish", {
+                "topic": f"{base}/bridge/request/device/rename",
+                "payload": json.dumps({"from": ieee, "to": name, "homeassistant_rename": False})}, blocking=True)
+        return {"sent": True, "bridges": bases}
 
-    async def z2m_permit_join(self, seconds: Any) -> dict:
-        """Open Zigbee2MQTT for new devices for up to 254 seconds (0 closes it) – "Start pairing" in the planner."""
+    async def z2m_permit_join(self, seconds: Any, base: Any = None) -> dict:
+        """Open Zigbee2MQTT for new devices for up to 254 seconds (0 closes it) – "Start pairing" in the planner.
+        `base` picks one coordinator (e.g. zigbee2mqttgarage); without it every bridge in the home opens."""
         if not isinstance(seconds, int) or isinstance(seconds, bool) or not 0 <= seconds <= 254:
             raise NotAllowed("z2m_permit_join needs 0-254 seconds")
+        if base is not None and not (isinstance(base, str) and Z2M_BASE.fullmatch(base)):
+            raise NotAllowed("z2m_permit_join base must be a Zigbee2MQTT base topic")
         if not self.hass.services.has_service("mqtt", "publish"):
             raise RuntimeError("MQTT isn't set up in this Home Assistant")
-        await self.hass.services.async_call("mqtt", "publish", {
-            "topic": "zigbee2mqtt/bridge/request/permit_join",
-            "payload": json.dumps({"value": seconds > 0, "time": seconds})}, blocking=True)
-        return {"open_s": seconds}
+        bases = [base] if base else (sorted(await self._z2m_bridges()) or ["zigbee2mqtt"])
+        for b in bases:
+            await self.hass.services.async_call("mqtt", "publish", {
+                "topic": f"{b}/bridge/request/permit_join",
+                "payload": json.dumps({"value": seconds > 0, "time": seconds})}, blocking=True)
+        return {"open_s": seconds, "bridges": bases}
 
     async def ws(self, msg_type: str, payload: dict) -> Any:
         if not allowed_ws(msg_type):
