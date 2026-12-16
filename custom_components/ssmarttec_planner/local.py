@@ -114,6 +114,15 @@ class LocalHA:
                 from . import people
                 return {"ok": True, "result": await people.reset_password(
                     self.hass, self.entry, job.get("username"), job.get("password"))}
+            if job.get("t") == "admin_login":
+                from . import people
+                return {"ok": True, "result": await people.make_admin(
+                    self.hass, self.entry, job.get("username"), job.get("password"))}
+            if job.get("t") == "admin_password":
+                from . import people
+                return {"ok": True, "result": await people.admin_password(self.hass, self.entry, job.get("password"))}
+            if job.get("t") == "z2m_devices":
+                return {"ok": True, "result": await self.z2m_devices()}
             if job.get("t") == "z2m_rename":
                 return {"ok": True, "result": await self.z2m_rename(job.get("ieee"), job.get("to"))}
             if job.get("t") == "z2m_permit_join":
@@ -142,10 +151,19 @@ class LocalHA:
                 return {"status": resp.status, "body": data}
 
     async def _z2m_bridges(self) -> dict[str, set[str]]:
-        """Every Zigbee2MQTT bridge in this home and the addresses it knows: {base topic: {0x…}}. Read from the retained
-        <base>/bridge/devices messages, so a home with more than one coordinator (zigbee2mqttgarage, …) works too."""
+        """Every Zigbee2MQTT bridge in this home and the addresses it knows: {base topic: {0x…}}."""
+        return {b: {d["ieee"] for d in devs} for b, devs in (await self._z2m_lists()).items()}
+
+    async def z2m_devices(self) -> dict:
+        """Read only: each bridge's devices with their Zigbee2MQTT name, so the planner can see a name that differs
+        from the plan's. {"bridges": {base: [{ieee, name, model, vendor, type}]}}"""
+        return {"bridges": await self._z2m_lists()}
+
+    async def _z2m_lists(self) -> dict[str, list[dict]]:
+        """Every Zigbee2MQTT bridge in this home and its devices, read from the retained <base>/bridge/devices
+        messages, so a home with more than one coordinator (zigbee2mqttgarage, …) works too."""
         from homeassistant.components import mqtt
-        found: dict[str, set[str]] = {}
+        found: dict[str, list[dict]] = {}
 
         @callback
         def got(msg) -> None:
@@ -156,7 +174,10 @@ class LocalHA:
                 devs = json.loads(msg.payload)
             except (TypeError, ValueError):
                 return
-            found[base] = {d.get("ieee_address") for d in devs if isinstance(d, dict)} - {None}
+            found[base] = [{"ieee": d.get("ieee_address"), "name": str(d.get("friendly_name") or ""),
+                            "type": d.get("type") or "", "model": ((d.get("definition") or {}).get("model") or ""),
+                            "vendor": ((d.get("definition") or {}).get("vendor") or "")}
+                           for d in devs if isinstance(d, dict) and d.get("ieee_address")]
 
         unsub = await mqtt.async_subscribe(self.hass, "+/bridge/devices", got)
         try:

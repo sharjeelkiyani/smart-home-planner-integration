@@ -6,7 +6,9 @@ has to type phone names: a new phone that logs in starts getting alerts straight
 message is a Home Assistant notification instead.
 
 The planner can also make a person's login (a normal user, never an administrator, plus their person entry) and
-reset the password of a login it made - nothing else about users.
+reset the password of a login it made. Since 0.6.0 it can also make ONE installer login per home - the SSmartTec
+support account, an administrator whose login name starts with "ssmarttec" (no person entry: it isn't someone who
+lives here) - and reset that one's password. Nothing else about users.
 """
 from __future__ import annotations
 
@@ -14,16 +16,20 @@ import logging
 
 import voluptuous as vol
 
-from homeassistant.auth.const import GROUP_ID_USER
+from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.util import slugify
 
-from .const import CONF_MADE_USERS, DOMAIN
+import re
+
+from .const import CONF_ADMIN_USER, CONF_MADE_USERS, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 SERVICE = "notify_household"
+LOGIN_RX = re.compile(r"[a-z0-9][a-z0-9_.-]{2,39}")       # a login name the household can type on a phone
+ADMIN_RX = re.compile(r"ssmarttec[a-z0-9_]{0,20}")       # the installer's own login: always recognisable
 SCHEMA = vol.Schema({vol.Required("message"): cv.string, vol.Optional("title"): cv.string,
                      vol.Optional("data"): dict})
 
@@ -88,6 +94,8 @@ async def make_person(hass: HomeAssistant, entry: ConfigEntry, ws, name: str, us
     name, username = str(name or "").strip()[:40], str(username or "").strip().lower()[:40]
     if not name or not username or len(str(password or "")) < 10:
         raise ValueError("name, login name and a password of 10+ characters are needed")
+    if not LOGIN_RX.fullmatch(username) or ADMIN_RX.match(username):
+        raise ValueError("the login name needs 3-40 letters, digits, '.', '_' or '-' (and can't start with 'ssmarttec')")
     provider = _provider(hass)
     await provider.async_initialize()
     if any(c.data.get("username", "").lower() == username for c in await provider.async_credentials()):
@@ -115,6 +123,42 @@ async def reset_password(hass: HomeAssistant, entry: ConfigEntry, username: str,
         raise ValueError("the password needs 10+ characters")
     await _provider(hass).async_change_password(username, password)
     return {"username": username, "address": address(hass)}
+
+
+async def make_admin(hass: HomeAssistant, entry: ConfigEntry, username: str, password: str) -> dict:
+    """The SSmartTec support login for this home: an administrator, one per home, login name "ssmarttec…"."""
+    username = str(username or "").strip().lower()
+    if not ADMIN_RX.fullmatch(username):
+        raise ValueError("the support login name must start with 'ssmarttec' (letters, digits, '_')")
+    if len(str(password or "")) < 16:
+        raise ValueError("the support password needs 16+ characters")
+    if entry.data.get(CONF_ADMIN_USER):
+        raise ValueError("this home already has its SSmartTec support login - reset its password instead")
+    provider = _provider(hass)
+    await provider.async_initialize()
+    if any(c.data.get("username", "").lower() == username for c in await provider.async_credentials()):
+        raise ValueError(f"the login name '{username}' is already used in this Home Assistant")
+    user = await hass.auth.async_create_user("SSmartTec support", group_ids=[GROUP_ID_ADMIN])
+    try:
+        await provider.async_add_auth(username, password)
+        creds = await provider.async_get_or_create_credentials({"username": username})
+        await hass.auth.async_link_user(user, creds)
+    except Exception:
+        await hass.auth.async_remove_user(user)
+        raise
+    hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_ADMIN_USER: {"user_id": user.id, "username": username}})
+    return {"user_id": user.id, "username": username, "address": address(hass)}
+
+
+async def admin_password(hass: HomeAssistant, entry: ConfigEntry, password: str) -> dict:
+    """New password for the SSmartTec support login this integration made (and only that one)."""
+    made = entry.data.get(CONF_ADMIN_USER) or {}
+    if not made.get("username"):
+        raise ValueError("this home has no SSmartTec support login made by the planner yet")
+    if len(str(password or "")) < 16:
+        raise ValueError("the support password needs 16+ characters")
+    await _provider(hass).async_change_password(made["username"], password)
+    return {"username": made["username"], "address": address(hass)}
 
 
 def address(hass: HomeAssistant) -> str:

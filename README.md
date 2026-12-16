@@ -39,7 +39,8 @@ of call are carried; anything else is refused:
 | Helpers (toggle, number, text, select), integration set-up flows | pretend devices on test homes, light groups, Downloader |
 | Energy, backups, voice exposure, Marketplace add-ons | the matching parts of *Send to Home Assistant* |
 
-It can't sign in as a person, change users, run shell commands or restart Home Assistant.
+It can't sign in as a person, change other users, run shell commands or restart Home Assistant. The only user
+changes it carries are the household phone logins and the one SSmartTec support login described below.
 
 **Disconnect:** remove the integration here (its system user goes too), or an admin presses *Remove this Home
 Assistant* in the planner – Home Assistant then asks to pair again.
@@ -71,3 +72,14 @@ that use this Home Assistant and when the planner last changed something.
 - **Phone logins from the planner:** the order's *Phone logins & cards* page makes each household person a normal
   (non-administrator) login plus their person entry, and prints a card with the app QR codes, address, login and a
   one-time password. The planner can reset the password only of logins it made, and never stores passwords.
+
+## Zigbee2MQTT names and the SSmartTec support login (0.6.0)
+
+- **Zigbee2MQTT names, read only:** the planner can read each bridge's device list (address, name, model) from the
+  retained `<base>/bridge/devices` messages, so a device whose Zigbee2MQTT name differs from the plan is spotted. The
+  plan's name wins: the fix goes out through the same single rename message as before (`z2m_rename`).
+- **Phone logins with a chosen name:** a household login may now use the login name the person asks for (3–40
+  letters, digits, `.`, `_` or `-`).
+- **SSmartTec support login:** the planner can make ONE administrator login per home for the installer. Its login
+  name always starts with `ssmarttec`, it gets no person entry (nobody living here), and the planner can only reset
+  that one's password. Remove it in *Settings → People → Users* at any time.
