@@ -39,6 +39,7 @@ REST_ALLOWED = [
     (("POST",), re.compile(r"/api/services/frontend/(reload_themes|set_theme)")),
 ]
 TOKEN_TTL_S = 20 * 60
+UPDATE_ID = re.compile(r"update\.[a-z0-9_]{1,120}")
 Z2M_IEEE = re.compile(r"0x[0-9a-f]{16}")        # z2m_rename: only a Zigbee address -> a plain lower-case name
 Z2M_NAME = re.compile(r"[a-z0-9_]{1,64}")
 Z2M_BASE = re.compile(r"zigbee2mqtt[a-z0-9_]{0,40}")   # base topics the planner may reach
@@ -63,6 +64,7 @@ class LocalHA:
         self._token, self._token_at = "", 0.0
         self._ws: aiohttp.ClientWebSocketResponse | None = None
         self._ws_id = 0
+        self._updates: dict[str, dict] = {}      # update_install jobs: entity id -> state / error
         self._lock = asyncio.Lock()
         self._session = async_get_clientsession(hass, verify_ssl=False)
 
@@ -127,6 +129,10 @@ class LocalHA:
                 return {"ok": True, "result": await self.z2m_rename(job.get("ieee"), job.get("to"))}
             if job.get("t") == "z2m_permit_join":
                 return {"ok": True, "result": await self.z2m_permit_join(job.get("seconds"), job.get("base"))}
+            if job.get("t") == "update_install":
+                return {"ok": True, "result": self.update_install(job.get("entity_id"), bool(job.get("backup")))}
+            if job.get("t") == "update_status":
+                return {"ok": True, "result": dict(self._updates)}
             if job.get("t") == "household":
                 from . import people
                 return {"ok": True, "result": {"phones": people.phones(self.hass), "address": people.address(self.hass)}}
@@ -135,6 +141,30 @@ class LocalHA:
             return {"ok": False, "error": f"not allowed by the Home Assistant integration: {err}"}
         except Exception as err:  # noqa: BLE001 - report every failure back to the planner
             return {"ok": False, "error": str(err) or err.__class__.__name__}
+
+    # ---- command center "Install updates": start one update, don't wait (firmware can take many minutes)
+    def update_install(self, entity_id: Any, backup: bool) -> dict:
+        if not isinstance(entity_id, str) or not UPDATE_ID.fullmatch(entity_id):
+            raise NotAllowed(f"update_install {entity_id!r}")
+        st = self.hass.states.get(entity_id)
+        if st is None or st.state != "on":
+            raise ValueError(f"{entity_id} has no update waiting")
+        if (self._updates.get(entity_id) or {}).get("state") == "installing":
+            return {"started": False, "already": True}
+        data = {"entity_id": entity_id}
+        if backup and int(st.attributes.get("supported_features") or 0) & 8:
+            data["backup"] = True
+        self._updates[entity_id] = {"state": "installing", "error": None, "started": time.time()}
+
+        async def _go() -> None:
+            try:
+                await self.hass.services.async_call("update", "install", data, blocking=True)
+                self._updates[entity_id].update(state="done", error=None)
+            except Exception as err:  # noqa: BLE001 - kept for the planner to read
+                self._updates[entity_id].update(state="failed", error=(str(err) or err.__class__.__name__)[:300])
+
+        self.hass.async_create_background_task(_go(), f"ssmarttec_update_{entity_id}")
+        return {"started": True, "backup": bool(data.get("backup"))}
 
     async def rest(self, method: str, path: str, body: Any) -> dict:
         if not allowed_rest(method, path):

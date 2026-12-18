@@ -73,6 +73,12 @@ that use this Home Assistant and when the planner last changed something.
   (non-administrator) login plus their person entry, and prints a card with the app QR codes, address, login and a
   one-time password. The planner can reset the password only of logins it made, and never stores passwords.
 
+## Install updates from the command center (0.6.1)
+Two new jobs for the planner's command center: `update_install` starts `update.install` for one `update.*` entity that
+has an update waiting (with Home Assistant's own backup first where the update offers one) and returns at once –
+firmware can take many minutes – and `update_status` reports each started install (installing / done / failed + error).
+Nothing else is added to what the integration carries.
+
 ## Zigbee2MQTT names and the SSmartTec support login (0.6.0)
 
 - **Zigbee2MQTT names, read only:** the planner can read each bridge's device list (address, name, model) from the
