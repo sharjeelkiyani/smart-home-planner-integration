@@ -73,6 +73,17 @@ that use this Home Assistant and when the planner last changed something.
   (non-administrator) login plus their person entry, and prints a card with the app QR codes, address, login and a
   one-time password. The planner can reset the password only of logins it made, and never stores passwords.
 
+## Shared wall tablets (0.6.2)
+The planner can make a login for a family tablet on the wall (kitchen, hall…): login name `tablet…`, a normal user
+(never an administrator, not a person – no phone alerts), **usable only inside the home network**, with an optional
+end date that this integration checks every hour by itself (past the date the login is switched off). The planner can
+change its end date, password and on / off, and remove it – only for tablet logins it made.
+
+The integration also loads the planner's wall-tablet script (`/local/ssmarttec/sst-wall.js`, sent with the Premium
+dashboards) on every Home Assistant page through a tiny loader, so a tablet login stays on its own dashboard wherever
+it opens. Homes without that script are not affected. This is a screen lock for a shared screen, not a permission
+system: Home Assistant can't limit what a normal login may control.
+
 ## Install updates from the command center (0.6.1)
 Two new jobs for the planner's command center: `update_install` starts `update.install` for one `update.*` entity that
 has an update waiting (with Home Assistant's own backup first where the update offers one) and returns at once –

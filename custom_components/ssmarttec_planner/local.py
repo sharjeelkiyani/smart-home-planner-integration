@@ -123,6 +123,17 @@ class LocalHA:
             if job.get("t") == "admin_password":
                 from . import people
                 return {"ok": True, "result": await people.admin_password(self.hass, self.entry, job.get("password"))}
+            if job.get("t") in ("tablet_login", "tablet_update", "tablet_remove"):
+                from . import people
+                if job["t"] == "tablet_login":
+                    r = await people.make_tablet(self.hass, self.entry, job.get("name"), job.get("username"),
+                                                 job.get("password"), job.get("until", ""))
+                elif job["t"] == "tablet_update":
+                    r = await people.update_tablet(self.hass, self.entry, job.get("username"), job.get("until"),
+                                                   job.get("active"), job.get("password"))
+                else:
+                    r = await people.remove_tablet(self.hass, self.entry, job.get("username"))
+                return {"ok": True, "result": r}
             if job.get("t") == "z2m_devices":
                 return {"ok": True, "result": await self.z2m_devices()}
             if job.get("t") == "z2m_rename":
