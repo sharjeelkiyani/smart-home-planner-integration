@@ -73,6 +73,9 @@ that use this Home Assistant and when the planner last changed something.
   (non-administrator) login plus their person entry, and prints a card with the app QR codes, address, login and a
   one-time password. The planner can reset the password only of logins it made, and never stores passwords.
 
+## 0.6.3
+Fixes the version this integration reports to the planner (0.6.2 still said 0.6.1). Nothing else changed.
+
 ## Shared wall tablets (0.6.2)
 The planner can make a login for a family tablet on the wall (kitchen, hall…): login name `tablet…`, a normal user
 (never an administrator, not a person – no phone alerts), **usable only inside the home network**, with an optional

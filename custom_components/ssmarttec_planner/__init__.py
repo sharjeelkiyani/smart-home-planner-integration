@@ -17,7 +17,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_interval
 
 from .api import PlannerApi, PlannerAuthError, PlannerError
-from .const import CONF_KEY
+from .const import CONF_KEY, VERSION
 from . import people
 from .local import LocalHA
 from .relay import Relay
@@ -73,7 +73,7 @@ async def _frontend(hass: HomeAssistant) -> None:
         from homeassistant.components.http import StaticPathConfig
         path = os.path.join(os.path.dirname(__file__), "frontend", "sst-loader.js")
         await hass.http.async_register_static_paths([StaticPathConfig(LOADER_URL, path, False)])
-        frontend.add_extra_js_url(hass, LOADER_URL + "?v=0.6.2")
+        frontend.add_extra_js_url(hass, LOADER_URL + "?v=" + VERSION)
     except Exception as err:  # noqa: BLE001 - never stop the integration for this
         _LOGGER.warning("wall-tablet loader not added: %s", err)
 

@@ -1,7 +1,7 @@
 """Constants for the SSmartTec Smart Home Planner integration."""
 
 DOMAIN = "ssmarttec_planner"
-VERSION = "0.6.1"
+VERSION = "0.6.3"
 DEFAULT_URL = "https://smarthome.ssmarttec.com"
 CONF_KEY = "key"
 CONF_LINK_ID = "link_id"
